@@ -1,0 +1,111 @@
+import { SlashCommandBuilder, EmbedBuilder } from "discord.js";
+
+export default {
+  data: new SlashCommandBuilder()
+    .setName("tech-news")
+    .setDescription("Lấy tin tức công nghệ mới nhất")
+    .addStringOption((option) =>
+      option
+        .setName("search")
+        .setDescription("Tìm kiếm tin tức về chủ đề cụ thể")
+        .setRequired(false)
+    )
+    .addIntegerOption((option) =>
+      option
+        .setName("limit")
+        .setDescription("Số lượng tin tức (tối đa 10)")
+        .setRequired(false)
+        .setMinValue(1)
+        .setMaxValue(10)
+    ),
+
+  async execute(interaction) {
+    try {
+      await interaction.deferReply();
+
+      const techNewsService = interaction.client.techNewsService;
+      if (!techNewsService) {
+        return await interaction.editReply({
+          content: "❌ Service không khả dụng. Vui lòng thử lại sau!",
+        });
+      }
+
+      const searchQuery = interaction.options.getString("search");
+      const limit = interaction.options.getInteger("limit") || 5;
+
+      let articles;
+      if (searchQuery) {
+        articles = await techNewsService.searchTechNews(searchQuery, limit);
+
+        if (articles.length === 0) {
+          return await interaction.editReply({
+            content: `❌ Không tìm thấy tin tức nào về "${searchQuery}". Thử lại với từ khóa khác!`,
+          });
+        }
+      } else {
+        // Get latest articles from database
+        try {
+          articles = await techNewsService.database.getAllArticles(limit);
+        } catch (dbError) {
+          console.error("❌ Database error:", dbError);
+          return await interaction.editReply({
+            content: "❌ Lỗi kết nối database. Vui lòng thử lại sau!",
+          });
+        }
+
+        if (articles.length === 0) {
+          return await interaction.editReply({
+            content:
+              "❌ Chưa có tin tức nào trong database. Vui lòng chờ bot cập nhật!",
+          });
+        }
+      }
+
+      const embeds = [];
+
+      // Create header embed
+      const headerEmbed = new EmbedBuilder()
+        .setTitle(
+          searchQuery
+            ? `🔍 Kết quả tìm kiếm: "${searchQuery}"`
+            : "📰 Tin Tức Công Nghệ Mới Nhất"
+        )
+        .setDescription(`Tìm thấy ${articles.length} bài viết`)
+        .setColor(0x00d4ff)
+        .setTimestamp();
+
+      embeds.push(headerEmbed);
+
+      // Create embeds for articles (max 4 more embeds due to Discord limit)
+      const maxArticles = Math.min(articles.length, 4);
+      for (let i = 0; i < maxArticles; i++) {
+        const article = articles[i];
+        const embed = techNewsService.createNewsEmbed(article);
+        embeds.push(embed);
+      }
+
+      await interaction.editReply({ embeds });
+
+      // If there are more articles, send them in a follow-up message
+      if (articles.length > 4) {
+        const remainingEmbeds = [];
+        for (let i = 4; i < Math.min(articles.length, 8); i++) {
+          const article = articles[i];
+          const embed = techNewsService.createNewsEmbed(article);
+          remainingEmbeds.push(embed);
+        }
+
+        if (remainingEmbeds.length > 0) {
+          await interaction.followUp({
+            embeds: remainingEmbeds,
+          });
+        }
+      }
+    } catch (error) {
+      console.error("❌ Lỗi trong tech-news command:", error);
+      await interaction.editReply({
+        content: "❌ Có lỗi xảy ra khi lấy tin tức. Vui lòng thử lại sau!",
+      });
+    }
+  },
+};
