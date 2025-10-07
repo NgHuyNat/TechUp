@@ -1,0 +1,49 @@
+version: '3.8'
+
+services:
+  techup-bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: techup-discord-bot
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - DISCORD_TOKEN=${DISCORD_TOKEN}
+      - APPLICATION_ID=${APPLICATION_ID}
+      - GUILD_ID=${GUILD_ID}
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - MONGODB_URI=${MONGODB_URI}
+      - TECH_CHANNEL_ID=${TECH_CHANNEL_ID}
+      - UPDATE_INTERVAL=${UPDATE_INTERVAL}
+    networks:
+      - bot-network
+    depends_on:
+      - mongodb
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  mongodb:
+    image: mongo:6-alpine
+    container_name: techup-mongodb
+    restart: unless-stopped
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=${MONGO_ROOT_USER:-admin}
+      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_ROOT_PASSWORD:-changeme}
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - bot-network
+    ports:
+      - "27017:27017"
+
+networks:
+  bot-network:
+    driver: bridge
+
+volumes:
+  mongodb_data:
+    driver: local
